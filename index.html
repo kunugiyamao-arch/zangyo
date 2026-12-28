@@ -548,6 +548,8 @@ function showLogin(err){
 const DEFAULT_JOB_HASH={"5196a152c71420af98ee":"主任","45a720a030b9f00ac491":"主任"}; /* シート下欄が前任者のままの人の職名 */
 const DEFAULT_EXCLUDED_HASH=["905074fed72cbfa636e0","97fc314d41e8544f14ad"]; /* 異動で管区外になった人（名前は載せず、照合用の値だけ） */
 async function exHash(id){const h=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode("ex|"+id)));return Array.from(h.slice(0,10),x=>x.toString(16).padStart(2,"0")).join("");}
+/* 公開していない変更（騒音Hなど）があるのに閉じようとしたら、ブラウザに確認を出してもらう */
+window.addEventListener("beforeunload",e=>{if(typeof ADM!=="undefined"&&ADM.unlocked&&ADM.dirty&&!DEMO){e.preventDefault();e.returnValue="";}});
 const ADM={unlocked:false,pw:null,salt:null,roster:{people:{},settings:{...DEFAULT_SETTINGS},excluded:[],unexcluded:[]},store:{},dirty:false,month:null,detail:null,msgs:[]};
 
 function admLevelRank(l){return l==="stop"?0:l==="caution"?1:2;}
@@ -682,7 +684,7 @@ function renderAdmin(){
     ${table}
     ${noisePanelHtml()}
     <section class="panel"><h3>みんなのスマホに届ける</h3>
-      ${ADM.dirty?`<div class="msg warn" style="margin-top:0">まだ公開していない変更があります。間違えた時は、画面を読み込み直す（F5）と公開前の状態に戻ります。</div>`:`<p class="note" style="margin-top:0">公開済みです。</p>`}
+      ${ADM.dirty?`<div class="msg warn" style="margin-top:0">まだ公開していない変更があります。<b>「みんなに公開する」を押すまで、騒音Hの印などは保存されません。</b>このまま閉じると消えます。間違えた時は、画面を読み込み直す（F5）と公開前の状態に戻ります。</div>`:`<p class="note" style="margin-top:0">公開済みです。</p>`}
       <div class="btn-row">
         <button class="btn pink" id="pubGh" ${DEMO||!gh.token?"disabled":""}>みんなに公開する</button>
         <button class="btn sub" id="pubDl" ${DEMO?"disabled":""}>公開用ファイル（data.json）を保存</button>
