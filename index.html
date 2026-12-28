@@ -811,6 +811,9 @@ async function importFiles(files){
 function renderAdminDetail(){
   const p=ADM.store[ADM.detail];const r=ADM.roster.people[ADM.detail]||{};
   const q={...p,settings:ADM.roster.settings,asOf:todayStr()};
+  /* 一覧で選んでいる月度をそのまま表示する（先月度を選んで開いたら先月度が出る） */
+  const dMonth=ADM.month||periodKey(todayStr());
+  const dToday=dMonth===periodKey(todayStr())?todayStr():periodRange(dMonth).to;
   $app.innerHTML=topbar(p.name,p.job)+`<main class="wrap" style="max-width:720px">
     <div class="detail-head"><button class="btn sub" id="back">← 一覧にもどる</button>
       <div class="btn-row"><button class="btn sub" id="qrOne">この人のQRカードを印刷</button></div></div>
@@ -820,13 +823,15 @@ function renderAdminDetail(){
       <div><label for="eNo">社員番号</label><input id="eNo" type="text" inputmode="numeric" value="${esc(r.no||"")}" style="width:8em"></div>
       <button class="btn sub" type="submit">保存</button><span id="infoMsg" class="note" style="margin:0"></span></div>
       <p class="note" style="margin:0">ここで直した内容は、次にグリーン表を入れても上書きされません。</p></form>
-    ${personHtml(q,{admin:true})}
+    ${(()=>{const ks=allMonthKeys();return ks.length>1?`<div class="detail-head" style="margin-top:14px"><b style="font-size:18px">表示している月度</b><select id="dmSel">${ks.map(k=>`<option value="${k}" ${k===dMonth?"selected":""}>${periodLabel(k)}</option>`).join("")}</select></div>`:"";})()}
+    ${personHtml(q,{admin:true,today:dToday})}
     <section class="panel"><h3>この人の管理</h3>
       <div class="btn-row"><button class="btn sub" id="reCode">コードを作り直す</button><button class="btn sub" id="rmP">一覧から外す（異動・退職）</button></div>
       <div id="cf"></div>
       <p class="note">コードを作り直すと、前のQRカードは使えなくなります（カードをなくした時など）。一覧から外した人は「設定」の除外リストに入り、次からグリーン表を入れても読み込みません。</p></section>
   </main>`;
   document.getElementById("back").onclick=()=>{ADM.detail=null;renderAdmin();};
+  const dms=document.getElementById("dmSel");if(dms)dms.onchange=()=>{ADM.month=dms.value;renderAdminDetail();};
   document.querySelectorAll("[data-h]").forEach(cb=>cb.onchange=()=>{
     setNoise(ADM.detail,cb.dataset.h,cb.checked); const y=window.scrollY; renderAdminDetail(); window.scrollTo(0,y);
   });
