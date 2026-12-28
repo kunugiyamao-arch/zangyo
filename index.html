@@ -198,6 +198,9 @@ tr.today td{background:var(--caution-bg)}
   .qcard p{margin:1mm 0}
 }
 @media (prefers-reduced-motion: no-preference){.fill{transition:width .5s ease}}
+.sortbtn{all:unset;box-sizing:border-box;display:block;width:100%;padding:10px 8px;cursor:pointer;font-weight:700;white-space:nowrap;text-align:inherit;border-radius:6px}
+.sortbtn:hover{background:rgba(0,0,0,.06)}.sortbtn:focus-visible{outline:3px solid #2a6cd6}
+.sortbtn .sm{font-size:.8em;opacity:.55;margin-left:2px}.sortbtn.on{text-decoration:underline;text-underline-offset:4px}.sortbtn.on .sm{opacity:1}
 </style>
 
 </head><body>
@@ -552,6 +555,26 @@ async function exHash(id){const h=new Uint8Array(await crypto.subtle.digest("SHA
 window.addEventListener("beforeunload",e=>{if(typeof ADM!=="undefined"&&ADM.unlocked&&ADM.dirty&&!DEMO){e.preventDefault();e.returnValue="";}});
 const ADM={unlocked:false,pw:null,salt:null,roster:{people:{},settings:{...DEFAULT_SETTINGS},excluded:[],unexcluded:[]},store:{},dirty:false,month:null,detail:null,msgs:[]};
 
+/* 一覧の並び替え：見出しを押すとその列の順に並べる（もう一度押すと逆順） */
+const ADM_SORT_KEYS={
+  level:{get:r=>admLevelRank(r.s.level)*100000-r.s.otEff, first:"asc"},
+  name:{get:r=>r.p.name||"", text:true, first:"asc"},
+  job:{get:r=>r.p.job||"", text:true, first:"asc"},
+  ot:{get:r=>r.s.otEff, first:"desc"},
+  remain:{get:r=>r.s.remain, first:"asc"},
+  t80:{get:r=>r.s.t80, first:"desc"},
+  count:{get:r=>r.s.count*100000+r.s.otEff, first:"desc"},
+  annual:{get:r=>r.s.annual, first:"desc"}
+};
+function admSorter(){
+  const st=ADM.sort||{col:"level",dir:"asc"}; const k=ADM_SORT_KEYS[st.col]||ADM_SORT_KEYS.level; const sign=st.dir==="desc"?-1:1;
+  return (a,b)=>{const x=k.get(a),y=k.get(b);const c=k.text?String(x).localeCompare(String(y),"ja"):(x-y);return c*sign||(b.s.otEff-a.s.otEff);};
+}
+function admTh(col,label,right){
+  const st=ADM.sort||{col:"level",dir:"asc"}; const on=st.col===col;
+  const mark=on?(st.dir==="desc"?" ▼":" ▲"):"";
+  return `<th class="${right?"r":""}" style="padding:0"><button type="button" class="sortbtn${on?" on":""}" data-sort="${col}" aria-label="${label}で並び替え">${label}<span class="sm">${mark||" ⇅"}</span></button></th>`;
+}
 function admLevelRank(l){return l==="stop"?0:l==="caution"?1:2;}
 function admSummaries(){
   const today=todayStr();
@@ -666,10 +689,10 @@ function renderAdmin(){
     // 選んだ月を「今月」として集計
     const s=summarize(q,ADM.month&&ADM.month!==periodKey(today)?periodRange(ADM.month).to:today,[]);
     return {p,s};
-  }).sort((a,b)=>admLevelRank(a.s.level)-admLevelRank(b.s.level)||b.s.otEff-a.s.otEff);
+  }).sort(admSorter());
   const cnt={stop:0,caution:0,go:0,six:0};rows.forEach(r=>{cnt[r.s.level]++;if(r.s.count>=MAX_TIMES)cnt.six++;});
   const gh=lsGet("zangyo-gh",{});
-  const table=rows.length?`<div class="tbl-wrap"><table class="adm-table"><thead><tr><th>状態</th><th>氏名</th><th>職名</th><th class="r">時間外</th><th class="r">45hまで</th><th class="r">休日含む</th><th class="r">45h超え回数</th><th class="r">年間計</th><th>ひとこと</th></tr></thead><tbody>
+  const table=rows.length?`<div class="tbl-wrap"><table class="adm-table"><thead><tr>${admTh("level","状態")}${admTh("name","氏名")}${admTh("job","職名")}${admTh("ot","時間外",1)}${admTh("remain","45hまで",1)}${admTh("t80","休日含む",1)}${admTh("count","45h超え回数",1)}${admTh("annual","年間計",1)}<th>ひとこと</th></tr></thead><tbody>
     ${rows.map(({p,s})=>`<tr data-id="${esc(p.id)}" tabindex="0"><td><span class="pill ${s.level}">${s.level==="stop"?"停止":s.level==="caution"?"注意":"進行"}</span></td><td><b>${esc(p.name)}</b></td><td>${esc(p.job||"")}</td><td class="r num"><b>${hmShort(s.otEff)}</b></td><td class="r num">${s.remain>0?hmShort(s.remain):"超過"}</td><td class="r num">${hmShort(s.t80)}</td><td class="r num">${s.count} / 6</td><td class="r num">${hmShort(s.annual)}</td><td>${esc(s.title)}</td></tr>`).join("")}
     </tbody></table></div>`:`<p class="note">まだデータがありません。上の枠にグリーン表のExcelを入れてください。</p>`;
   $app.innerHTML=topbar("助役メニュー",DEMO?"見本データ":"")+`<main class="wrap">
@@ -680,7 +703,7 @@ function renderAdmin(){
     <div class="detail-head"><h2 style="margin:0;font-size:22px">${ADM.month?periodLabel(ADM.month):"—"} の一覧</h2>
       ${keys.length>1?`<select id="mSel">${keys.map(k=>`<option value="${k}" ${k===ADM.month?"selected":""}>${periodLabel(k)}</option>`).join("")}</select>`:""}</div>
     <div class="sumchips"><div class="sumchip stop"><b class="num">${cnt.stop}</b>停止（超えた）</div><div class="sumchip caution"><b class="num">${cnt.caution}</b>注意（近い）</div><div class="sumchip go"><b class="num">${cnt.go}</b>進行（大丈夫）</div><div class="sumchip"><b class="num">${cnt.six}</b>45h超え6回に到達</div></div>
-    <p class="note">行を押すと、その人の画面（本人が見ている画面と同じもの）を開きます。</p>
+    <p class="note">行を押すと、その人の画面（本人が見ている画面と同じもの）を開きます。<b>上の見出し（時間外・休日含む など）を押すと、その順に並び替えます。</b>もう一度押すと逆の順になります。${ADM.sort&&ADM.sort.col!=="level"?' <button type="button" class="btn sub" id="sortReset" style="padding:4px 12px;font-size:14px">もとの並び（状態順）に戻す</button>':""}</p>
     ${table}
     ${noisePanelHtml()}
     <section class="panel"><h3>みんなのスマホに届ける</h3>
@@ -725,6 +748,9 @@ function bindAdmin(){
   drop.ondragleave=()=>drop.classList.remove("hover");
   drop.ondrop=e=>{e.preventDefault();drop.classList.remove("hover");importFiles([...e.dataTransfer.files]);};
   const ms=document.getElementById("mSel");if(ms)ms.onchange=()=>{ADM.month=ms.value;renderAdmin();};
+  document.querySelectorAll(".sortbtn").forEach(btn=>btn.onclick=e=>{e.stopPropagation();const col=btn.dataset.sort;const st=ADM.sort||{col:"level",dir:"asc"};
+    ADM.sort=st.col===col?{col,dir:st.dir==="asc"?"desc":"asc"}:{col,dir:ADM_SORT_KEYS[col].first};renderAdmin();});
+  const sr=document.getElementById("sortReset");if(sr)sr.onclick=()=>{ADM.sort=null;renderAdmin();};
   document.querySelectorAll(".adm-table tr[data-id]").forEach(tr=>{const go=()=>{ADM.detail=tr.dataset.id;renderAdmin();window.scrollTo(0,0);};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter")go();};});
   document.getElementById("pubGh").onclick=publishGitHub;
   const nzf=document.getElementById("nzForm");
